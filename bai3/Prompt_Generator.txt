@@ -1,0 +1,101 @@
+================================================================================
+PROMPT GỢI Ý ĐỂ SINH MÃ NGUỒN SPRING BOOT TỪ SRS
+================================================================================
+
+Hãy đóng vai là một Senior Backend Developer chuyên nghiệp về phát triển ứng dụng Java/Spring Boot. Tôi có một phân hệ đặc tả yêu cầu nghiệp vụ (SRS) cho chức năng "Đăng ký mở tài khoản cơ bản" thuộc luồng eKYC của Ngân hàng số ABC Bank như sau:
+
+1. YÊU CẦU NGHIỆP VỤ & KỸ THUẬT:
+   - Endpoint: POST /api/v1/accounts/register
+   - Dữ liệu đầu vào từ Client (Request Body):
+     + fullName (Họ tên): Kiểu chuỗi, không được phép để trống.
+     + phone (Số điện thoại): Kiểu chuỗi, không được phép để trống.
+     + email (Email): Kiểu chuỗi, không được phép để trống, phải đúng định dạng email.
+     + citizenId (Số CCCD): Kiểu chuỗi, không được phép để trống, phải gồm đúng 12 chữ số.
+   - Dữ liệu đầu ra phản hồi (Response Body):
+     + accountId (ID định danh hồ sơ trong DB): Kiểu số nguyên/long.
+     + accountNumber (Số tài khoản ngân hàng sinh ra): Kiểu chuỗi, bắt đầu bằng "101".
+     + status (Trạng thái tài khoản): Kiểu enum gồm PENDING (chờ duyệt) và ACTIVE (đã kích hoạt).
+   - Ràng buộc nghiệp vụ bổ sung (Logic xử lý trong Service):
+     + Cần kiểm tra trùng lặp Số điện thoại, Email, và CCCD trong Cơ sở dữ liệu. Nếu trùng, trả về lỗi 400 Bad Request kèm thông báo lỗi phù hợp.
+     + Mô phỏng kiểm tra danh sách đen (Blacklist): Nếu email chứa chữ "blacklist" hoặc "spam", ném ra lỗi từ chối mở tài khoản (403 Forbidden).
+     + Thiết lập trạng thái tài khoản: Nếu số CCCD bắt đầu bằng mã thành phố Hà Nội "001", thiết lập ACTIVE. Ngược lại, thiết lập PENDING.
+
+2. CẤU TRÚC PHÁT TRIỂN & CHẤT LƯỢNG MÃ NGUỒN:
+   - Hãy sinh đầy đủ mã nguồn Java Spring Boot theo kiến trúc 3 lớp chuẩn MVC sạch (Clean Architecture):
+     + Entity: Lớp Account ánh xạ DB.
+     + Repository: Interface AccountRepository kế thừa JpaRepository.
+     + DTO: AccountRequestDTO (chứa validations) và AccountResponseDTO.
+     + Service: Interface AccountService và lớp triển khai AccountServiceImpl thực thi logic nghiệp vụ.
+     + Controller: AccountController tiếp nhận request và trả về response.
+     + Validation: Custom Validation annotation `@CitizenId` và lớp validator `CitizenIdValidator` kiểm tra định dạng 12 ký tự số.
+     + Exception Handling: Lớp `GlobalExceptionHandler` bắt lỗi validate hoặc các lỗi nghiệp vụ để trả về cấu trúc lỗi JSON chi tiết.
+   - Yêu cầu chất lượng code:
+     + Viết đầy đủ mã nguồn (không viết code tượng trưng hoặc rút gọn).
+     + Có mô tả JavaDoc chi tiết cho từng Class, Method.
+     + Viết comment chi tiết bằng tiếng Việt trong các đoạn logic nghiệp vụ (lớp Impl và Validator) giải thích từng bước xử lý.
+     + Sử dụng Spring Boot 3.x, Java 17, Lombok để tối ưu mã nguồn.
+
+3. BONUS TASK:
+   - Hãy viết thêm một sơ đồ kiến trúc hệ thống (System Architecture Diagram) bằng mã nguồn dạng Mermaid mô tả chi tiết luồng xử lý đi từ Client -> Controller -> Service -> Database.
+
+================================================================================
+KẾT QUẢ SƠ ĐỒ KIẾN TRÚC HỆ THỐNG (MERMAID) ĐƯỢC SINH:
+================================================================================
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Client as Client App (Mobile/Web)
+    participant Ctrl as AccountController
+    participant Val as Custom Validator (@CitizenId)
+    participant Service as AccountServiceImpl
+    participant Repo as AccountRepository
+    participant DB as Database (H2/SQL)
+
+    Client->>Ctrl: POST /api/v1/accounts/register (JSON Request)
+    activate Ctrl
+    Ctrl->>Val: Tự động Validate DTO đầu vào (fullName, phone, email, citizenId)
+    activate Val
+    alt Dữ liệu không hợp lệ (ví dụ: citizenId không đủ 12 số)
+        Val-->>Ctrl: Ném lỗi MethodArgumentNotValidException
+        Ctrl-->>Client: Trả về 400 Bad Request (JSON Error Details)
+    else Dữ liệu hợp lệ
+        Val-->>Ctrl: Validation OK
+        deactivate Val
+        
+        Ctrl->>Service: registerAccount(AccountRequestDTO)
+        activate Service
+        
+        Service->>Repo: Kiểm tra tồn tại SĐT, Email, CCCD
+        activate Repo
+        Repo->>DB: SELECT COUNT(...)
+        DB-->>Repo: Trả về kết quả
+        Repo-->>Service: boolean exists
+        deactivate Repo
+        
+        alt Dữ liệu đã tồn tại
+            Service-->>Ctrl: Ném IllegalArgumentException
+            Ctrl-->>Client: Trả về 400 Bad Request (Thông báo trùng lặp)
+        else Dữ liệu duy nhất
+            Note over Service: Mock AML/Blacklist Check<br/>(Email chứa 'blacklist'/'spam'?)
+            alt Thuộc Blacklist
+                Service-->>Ctrl: Ném IllegalStateException
+                Ctrl-->>Client: Trả về 403 Forbidden (Khách hàng thuộc danh sách hạn chế)
+            else Không thuộc Blacklist
+                Note over Service: Sinh số tài khoản bắt đầu bằng 101<br/>Kiểm tra xem CCCD bắt đầu bằng "001"?<br/>Hà Nội -> ACTIVE, Tỉnh khác -> PENDING
+                Service->>Repo: save(Account Entity)
+                activate Repo
+                Repo->>DB: INSERT INTO accounts (...)
+                DB-->>Repo: Trả về Entity kèm ID mới
+                Repo-->>Service: Saved Account Entity
+                deactivate Repo
+                
+                Service-->>Ctrl: Trả về AccountResponseDTO
+                deactivate Service
+                
+                Ctrl-->>Client: Trả về 201 Created (accountId, accountNumber, status)
+                deactivate Ctrl
+            end
+        end
+    end
+```
